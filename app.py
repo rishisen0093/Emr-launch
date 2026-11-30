@@ -14,14 +14,14 @@ app.secret_key = "ecw-smart-launch-test"
 # CONFIG
 # ==========================================================
 
-CLIENT_ID = "q72Q56_0k_CBRqfUthJJ4GNZz_g9qsIzAMLtlCMvSbY"
+CLIENT_ID = "nPkoWivWAGEBAPuSEjMk2CGPDy2UNKGm_TnSgBHb71c"
 
 AUTHORIZE_URL = (
-    "https://staging-oauthserver.ecwcloud.com/oauth/oauth2/authorize"
+    "https://oauthserver.eclinicalworks.com/oauth/oauth2/authorize"
 )
 
 TOKEN_URL = (
-    "https://staging-oauthserver.ecwcloud.com/oauth/oauth2/token"
+    "https://oauthserver.eclinicalworks.com/oauth/oauth2/token"
 )
 
 REDIRECT_URI = (
