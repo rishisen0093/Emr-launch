@@ -17,11 +17,11 @@ app.secret_key = "ecw-smart-launch-test"
 CLIENT_ID = "q72Q56_0k_CBRqfUthJJ4GNZz_g9qsIzAMLtlCMvSbY"
 
 AUTHORIZE_URL = (
-    "https://staging-oauthserver.eclinicalworks.com/oauth/oauth2/authorize"
+    "https://staging-oauthserver.ecwcloud.com/oauth/oauth2/authorize"
 )
 
 TOKEN_URL = (
-    "https://staging-oauthserver.eclinicalworks.com/oauth/oauth2/token"
+    "https://staging-oauthserver.ecwcloud.com/oauth/oauth2/token"
 )
 
 REDIRECT_URI = (
