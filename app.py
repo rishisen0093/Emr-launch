@@ -1,4 +1,4 @@
-from flask import Flask, request, redirect, session, jsonify
+from flask import Flask, request, redirect, jsonify
 import requests
 import secrets
 import hashlib
@@ -7,7 +7,8 @@ import urllib.parse
 import time
 
 app = Flask(__name__)
-app.secret_key = secrets.token_hex(32)
+
+app.secret_key = "ecw-smart-launch-test"
 
 # ==========================================================
 # CONFIG
@@ -16,21 +17,24 @@ app.secret_key = secrets.token_hex(32)
 CLIENT_ID = "q72Q56_0k_CBRqfUthJJ4GNZz_g9qsIzAMLtlCMvSbY"
 
 AUTHORIZE_URL = (
-    "https://staging-oauthserver.ecwcloud.com/oauth/oauth2/authorize"
+    "https://staging-oauthserver.eclinicalworks.com/oauth/oauth2/authorize"
 )
 
 TOKEN_URL = (
-    "https://staging-oauthserver.ecwcloud.com/oauth/oauth2/token"
+    "https://staging-oauthserver.eclinicalworks.com/oauth/oauth2/token"
 )
 
-# MUST MATCH APP REGISTRATION EXACTLY
 REDIRECT_URI = (
-    "http://192.168.203.102:5000/callback"
+    "https://emr-launch.vercel.app/callback"
 )
 
-SCOPES = (
-    "user/Patient.read"
-)
+SCOPES = "patient/Patient.read"
+
+# ==========================================================
+# GLOBAL STORAGE
+# ==========================================================
+
+launch_context = {}
 
 # ==========================================================
 # PKCE
@@ -63,7 +67,68 @@ def home():
     if request.args.get("iss") and request.args.get("launch"):
         return launch()
 
-    return "eCW SMART App Ready"
+    patient_id = launch_context.get("patient")
+
+    if patient_id:
+
+        return f"""
+        <html>
+            <head>
+                <title>eCW SMART Launch Demo</title>
+            </head>
+
+            <body style="
+                font-family:Arial;
+                padding:40px;
+                max-width:900px;
+                margin:auto;
+            ">
+
+                <h2>eCW SMART Launch Successful</h2>
+
+                <p>
+                <b>Patient Context:</b><br>
+                {patient_id}
+                </p>
+
+                <br>
+
+                <a href="/patient">
+                    <button style="
+                        padding:12px 20px;
+                        font-size:16px;
+                        margin-right:10px;
+                        cursor:pointer;
+                    ">
+                        View Patient Information
+                    </button>
+                </a>
+
+                <a href="/patient/raw">
+                    <button style="
+                        padding:12px 20px;
+                        font-size:16px;
+                        cursor:pointer;
+                    ">
+                        View Raw Patient JSON
+                    </button>
+                </a>
+
+            </body>
+        </html>
+        """
+
+    return """
+    <html>
+        <body style="
+            font-family:Arial;
+            padding:40px;
+        ">
+            <h2>eCW SMART App Ready</h2>
+            <p>Launch the application from eClinicalWorks.</p>
+        </body>
+    </html>
+    """
 
 
 # ==========================================================
@@ -82,19 +147,13 @@ def launch():
     if not launch_token:
         return "Missing Launch Parameter", 400
 
-    print("\n===================================")
-    print("EMR LAUNCH RECEIVED")
-    print("===================================")
-    print("ISS:", iss)
-    print("LAUNCH:", launch_token)
-
     verifier, challenge = generate_pkce()
 
     state = secrets.token_urlsafe(32)
 
-    session["iss"] = iss
-    session["state"] = state
-    session["code_verifier"] = verifier
+    launch_context["iss"] = iss
+    launch_context["state"] = state
+    launch_context["code_verifier"] = verifier
 
     auth_params = {
         "response_type": "code",
@@ -109,13 +168,10 @@ def launch():
     }
 
     auth_url = (
-        AUTHORIZE_URL +
-        "?" +
-        urllib.parse.urlencode(auth_params)
+        AUTHORIZE_URL
+        + "?"
+        + urllib.parse.urlencode(auth_params)
     )
-
-    print("\nAUTH URL")
-    print(auth_url)
 
     return redirect(auth_url)
 
@@ -130,29 +186,27 @@ def callback():
     error = request.args.get("error")
 
     if error:
-        return f"Authorization Error: {error}"
+
+        return jsonify(
+            {
+                "error": error,
+                "url": request.url
+            }
+        )
 
     code = request.args.get("code")
 
     if not code:
         return "Authorization Code Missing", 400
 
-    returned_state = request.args.get("state")
-
-    if returned_state != session.get("state"):
-        return "State Validation Failed", 400
-
-    print("\n===================================")
-    print("AUTHORIZATION CODE RECEIVED")
-    print("===================================")
-    print(code)
-
     payload = {
         "grant_type": "authorization_code",
         "code": code,
         "redirect_uri": REDIRECT_URI,
         "client_id": CLIENT_ID,
-        "code_verifier": session["code_verifier"]
+        "code_verifier": launch_context.get(
+            "code_verifier"
+        )
     }
 
     response = requests.post(
@@ -164,53 +218,187 @@ def callback():
         }
     )
 
-    print("\n===================================")
-    print("TOKEN RESPONSE STATUS")
-    print("===================================")
-    print(response.status_code)
-
-    print("\n===================================")
-    print("TOKEN RESPONSE BODY")
-    print("===================================")
-    print(response.text)
-
     if response.status_code != 200:
 
         return (
             f"<h2>Token Request Failed</h2>"
-            f"<pre>{response.text}</pre>",
-            response.status_code
+            f"<pre>{response.text}</pre>"
         )
 
     token_json = response.json()
 
-    print("\n===================================")
-    print("TOKEN JSON")
-    print("===================================")
-    print(token_json)
-
-    session["access_token"] = (
+    launch_context["access_token"] = (
         token_json.get("access_token")
     )
 
-    session["refresh_token"] = (
+    launch_context["refresh_token"] = (
         token_json.get("refresh_token")
     )
 
-    session["patient"] = (
+    launch_context["patient"] = (
         token_json.get("patient")
     )
 
-    session["expires_at"] = (
+    launch_context["expires_at"] = (
         time.time()
         + token_json.get("expires_in", 3600)
     )
 
-    return redirect("/patient")
+    return redirect("/")
 
 
 # ==========================================================
-# TOKEN VIEW
+# PATIENT VIEW
+# ==========================================================
+
+@app.route("/patient")
+def patient():
+
+    access_token = launch_context.get(
+        "access_token"
+    )
+
+    patient_id = launch_context.get(
+        "patient"
+    )
+
+    if not access_token:
+        return "Access Token Missing"
+
+    if not patient_id:
+        return "Patient Context Missing"
+
+    patient_url = (
+        f"{launch_context['iss']}/Patient/{patient_id}"
+    )
+
+    headers = {
+        "Authorization":
+            f"Bearer {access_token}",
+        "Accept":
+            "application/fhir+json"
+    }
+
+    response = requests.get(
+        patient_url,
+        headers=headers
+    )
+
+    if response.status_code != 200:
+
+        return (
+            f"<h2>FHIR Request Failed</h2>"
+            f"<pre>{response.text}</pre>"
+        )
+
+    patient = response.json()
+
+    first_name = ""
+    last_name = ""
+
+    if patient.get("name"):
+
+        first_name = (
+            patient["name"][0]
+            .get("given", [""])[0]
+        )
+
+        last_name = (
+            patient["name"][0]
+            .get("family", "")
+        )
+
+    patient_name = (
+        f"{first_name} {last_name}"
+    ).strip()
+
+    return f"""
+    <html>
+        <body style="
+            font-family:Arial;
+            padding:40px;
+            max-width:900px;
+            margin:auto;
+        ">
+
+            <h2>Patient Information</h2>
+
+            <p>
+                <b>Name:</b>
+                {patient_name}
+            </p>
+
+            <p>
+                <b>FHIR ID:</b>
+                {patient.get('id')}
+            </p>
+
+            <p>
+                <b>Gender:</b>
+                {patient.get('gender')}
+            </p>
+
+            <p>
+                <b>Date of Birth:</b>
+                {patient.get('birthDate')}
+            </p>
+
+            <br>
+
+            <a href="/">
+                <button>
+                    Back
+                </button>
+            </a>
+
+        </body>
+    </html>
+    """
+
+
+# ==========================================================
+# RAW PATIENT JSON
+# ==========================================================
+
+@app.route("/patient/raw")
+def patient_raw():
+
+    access_token = launch_context.get(
+        "access_token"
+    )
+
+    patient_id = launch_context.get(
+        "patient"
+    )
+
+    patient_url = (
+        f"{launch_context['iss']}/Patient/{patient_id}"
+    )
+
+    headers = {
+        "Authorization":
+            f"Bearer {access_token}",
+        "Accept":
+            "application/fhir+json"
+    }
+
+    response = requests.get(
+        patient_url,
+        headers=headers
+    )
+
+    return (
+        response.text,
+        response.status_code,
+        {
+            "Content-Type":
+            "application/json"
+        }
+    )
+
+
+# ==========================================================
+# DEBUG TOKEN
 # ==========================================================
 
 @app.route("/token")
@@ -218,97 +406,24 @@ def token():
 
     return jsonify(
         {
-            "access_token":
-                session.get("access_token"),
-
-            "refresh_token":
-                session.get("refresh_token"),
-
             "patient":
-                session.get("patient"),
-
+                launch_context.get("patient"),
             "iss":
-                session.get("iss")
+                launch_context.get("iss"),
+            "expires_at":
+                launch_context.get("expires_at")
         }
     )
 
 
 # ==========================================================
-# PATIENT LOOKUP
-# ==========================================================
-
-@app.route("/patient")
-def patient():
-
-    patient_id = session.get("patient")
-
-    if not patient_id:
-
-        return jsonify(
-            {
-                "message":
-                "No patient context returned."
-            }
-        )
-
-    headers = {
-        "Authorization":
-            f"Bearer {session['access_token']}",
-        "Accept":
-            "application/fhir+json"
-    }
-
-    patient_url = (
-        f"{session['iss']}/Patient/{patient_id}"
-    )
-
-    print("\nPATIENT URL")
-    print(patient_url)
-
-    response = requests.get(
-        patient_url,
-        headers=headers
-    )
-
-    print("\nPATIENT RESPONSE")
-    print(response.status_code)
-    print(response.text)
-
-    if response.status_code != 200:
-
-        return (
-            f"<h2>Patient Request Failed</h2>"
-            f"<pre>{response.text}</pre>",
-            response.status_code
-        )
-
-    patient_resource = response.json()
-
-    return jsonify(patient_resource)
-
-
-# ==========================================================
-# RAW TOKEN TEST
+# DEBUG
 # ==========================================================
 
 @app.route("/debug")
 def debug():
 
-    return jsonify(
-        {
-            "iss":
-                session.get("iss"),
-
-            "patient":
-                session.get("patient"),
-
-            "access_token":
-                session.get("access_token"),
-
-            "state":
-                session.get("state")
-        }
-    )
+    return jsonify(launch_context)
 
 
 # ==========================================================
@@ -318,9 +433,9 @@ def debug():
 @app.route("/logout")
 def logout():
 
-    session.clear()
+    launch_context.clear()
 
-    return "Logged Out"
+    return "Launch Context Cleared"
 
 
 # ==========================================================
@@ -332,5 +447,5 @@ if __name__ == "__main__":
     app.run(
         host="0.0.0.0",
         port=5000,
-        debug=True
+        debug=False
     )
