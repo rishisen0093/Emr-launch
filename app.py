@@ -7,11 +7,11 @@ from flask import Flask, request, redirect, jsonify
 
 app = Flask(__name__)
 
-CLIENT_ID = "YOUR_CLIENT_ID"
-CLIENT_SECRET = "YOUR_CLIENT_SECRET"
+CLIENT_ID = "j3kCzmXH0u0mzsdaAnuBuF5AjrviDjjsW2W2fcG5D8s"
+CLIENT_SECRET = "ZiHu5h5je2btobVqPTDPTZ85dGkOTySId8kqswtSydMJZu-ISKYXXlhe0dAl8LIv"
 
-AUTH_URL = "https://oauthserver.eclinicalworks.com/oauth/oauth2/authorize"
-TOKEN_URL = "https://oauthserver.eclinicalworks.com/oauth/oauth2/token"
+AUTH_URL = "https://staging-oauthserver.ecwcloud.com/oauth/oauth2/authorize"
+TOKEN_URL = "https://staging-oauthserver.ecwcloud.com/oauth/oauth2/token"
 
 REDIRECT_URI = "http://localhost:5000/callback"
 
